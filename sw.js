@@ -1,5 +1,5 @@
 // Service worker: tiene l'app in cache così funziona anche senza internet
-const CACHE = 'tachimetro-v1';
+const CACHE = 'tachimetro-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

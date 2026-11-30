@@ -193,15 +193,17 @@ function hav(a,b){
   const h=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;
   return 2*R*Math.asin(Math.sqrt(h));
 }
-let prevPos=null;
+let prevPos=null, fixCount=0;
 function onPos(p){
   const c=p.coords, t=performance.now();
+  fixCount++; S.acc=c.accuracy;
+  if (!S.lastFix) $('err').textContent='Posizione trovata (precisione '+Math.round(c.accuracy)+' m), aspetto il movimento…';
   const here={lat:c.latitude, lon:c.longitude, t};
   let v=(c.speed!=null && !isNaN(c.speed)) ? c.speed : null;
   if (v==null && prevPos){ const dt=(t-prevPos.t)/1000; if (dt>0.5) v=hav(prevPos,here)/dt; }
   prevPos=here;
-  if (v==null) return;
-  if (c.accuracy>150) return;           // fix troppo scarso: ignorato
+  if (v==null){ if (!S.lastFix && c.accuracy<=50){ v=0; } else return; }
+  if (c.accuracy>150){ note('Segnale debole (±'+Math.round(c.accuracy)+' m): avvicinati a una finestra'); return; }
   S.v=v; S.acc=c.accuracy; S.lastFix=t; S.lostSince=0;
   fixes.push({t,v,acc:c.accuracy});
   while (fixes.length && t-fixes[0].t>10000) fixes.shift();
@@ -209,8 +211,13 @@ function onPos(p){
   note('');
 }
 function onPosErr(e){
-  const m={1:'Permesso posizione negato: abilitalo nelle impostazioni del browser',2:'Posizione non disponibile: avvicinati al finestrino',3:'GPS lento a rispondere, attendo…'};
+  const m={1:'Permesso posizione negato: in Chrome tocca il lucchetto accanto all\'indirizzo → Autorizzazioni → Posizione → Consenti',2:'Posizione non disponibile: controlla che la localizzazione del telefono sia attiva',3:'Sto ancora cercando i satelliti… ('+fixCount+' posizioni ricevute finora)'};
   note(m[e.code]||'Errore GPS');
+  if (e.code===3 && S.running){ restartWatch(); }   // alcuni browser smettono dopo un timeout: riparto
+}
+function restartWatch(){
+  if (watchId!=null) navigator.geolocation.clearWatch(watchId);
+  watchId=navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy:true, maximumAge:2000, timeout:30000});
 }
 
 // ---- Ciclo principale ----
@@ -299,7 +306,13 @@ async function start(){
     }
   } catch(e){}
   window.addEventListener('devicemotion', onMotion);
-  watchId=navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
+  // primo aggancio veloce (anche da Wi-Fi/celle), poi GPS preciso continuo
+  navigator.geolocation.getCurrentPosition(onPos, ()=>{}, {enableHighAccuracy:false, maximumAge:60000, timeout:10000});
+  restartWatch();
+  try {
+    const st=await navigator.permissions.query({name:'geolocation'});
+    if (st.state==='denied') note('Chrome ha la posizione bloccata per questo sito: lucchetto accanto all\'indirizzo → Autorizzazioni → Posizione');
+  } catch(e){}
   S.running=true; if (!S.t0) S.t0=performance.now();
   timer=setInterval(tick,200);
   keepAwake();
