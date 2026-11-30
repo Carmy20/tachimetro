@@ -101,7 +101,7 @@ details li{margin:4px 0}
 
 <script>
 {
-const VERSION = 'v4 · 30/11/2026';
+const VERSION = 'v5 · 30/11/2026';
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'Tachimetro ' + VERSION;
 const UNITS = { kmh:[3.6,'km/h',1000,'km'], mph:[2.236936,'mph',1609.344,'mi'], kn:[1.943844,'nodi',1852,'nm'], ms:[1,'m/s',1000,'km'] };
@@ -113,7 +113,7 @@ try { unit = localStorage.getItem('tach-unit') || 'kmh'; } catch (e) {}
 if (!UNITS[unit]) unit = 'kmh';
 $('unit').value = unit;
 
-const S = { running:false, v:0, src:'idle', sigma:0, acc:null, lastFix:0, lostSince:0, max:0, dist:0, moveT:0, t0:0, lastTick:0, hist:[], lastHist:0 };
+const S = { running:false, v:0, gpsV:0, rej:0, dop:false, src:'idle', sigma:0, acc:null, lastFix:0, lostSince:0, max:0, dist:0, moveT:0, t0:0, lastTick:0, hist:[], lastHist:0 };
 const fixes = [];            // {t, v, acc}
 let accBuf = [];             // {t, lin:[x,y,z]}
 let lastMotionT = 0, motionOK = false, curG = null;
@@ -197,21 +197,43 @@ function hav(a,b){
   const h=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;
   return 2*R*Math.asin(Math.sqrt(h));
 }
-let prevPos=null, fixCount=0;
+let fixCount=0, track=[];
 function onPos(p){
-  const c=p.coords, t=performance.now();
-  fixCount++; S.acc=c.accuracy;
-  if (!S.lastFix) $('err').textContent='Posizione trovata (precisione '+Math.round(c.accuracy)+' m), aspetto il movimento…';
-  const here={lat:c.latitude, lon:c.longitude, t};
-  let v=(c.speed!=null && !isNaN(c.speed)) ? c.speed : null;
-  if (v==null && prevPos){ const dt=(t-prevPos.t)/1000; if (dt>0.5) v=hav(prevPos,here)/dt; }
-  prevPos=here;
-  if (v==null){ if (!S.lastFix && c.accuracy<=50){ v=0; } else return; }
-  if (c.accuracy>150){ note('Segnale debole (±'+Math.round(c.accuracy)+' m): avvicinati a una finestra'); return; }
-  S.v=v; S.acc=c.accuracy; S.lastFix=t; S.lostSince=0;
-  fixes.push({t,v,acc:c.accuracy});
-  while (fixes.length && t-fixes[0].t>10000) fixes.shift();
-  updateCal();
+  const c=p.coords, t=performance.now(), acc=c.accuracy;
+  fixCount++;
+  const here={lat:c.latitude, lon:c.longitude, t, acc};
+  // posizioni da Wi-Fi/celle: utili per sapere dove sei, inutili per la velocità
+  if (acc>50){
+    note('Segnale debole (±'+Math.round(acc)+' m, da Wi-Fi o celle): avvicinati a una finestra o esci all\'aperto');
+    if (!S.lastFix) $('err').textContent='Aspetto il GPS vero (ora ±'+Math.round(acc)+' m)';
+    return;
+  }
+  let v=null, dop=false;
+  if (c.speed!=null && !isNaN(c.speed) && c.speed>=0){ v=c.speed; dop=true; }   // velocità Doppler del chip GPS
+  else {
+    // ripiego: distanza su almeno 3 s, scartando lo spostamento dentro il margine d'errore
+    track.push(here); while (track.length && t-track[0].t>8000) track.shift();
+    const o=track[0];
+    if (o && t-o.t>=3000 && o.acc<=25 && acc<=25){
+      const d=hav(o,here), noise=(o.acc+acc)*0.7;
+      v = d>noise ? d/((t-o.t)/1000) : 0;
+    } else if (!S.lastFix) v=0;
+    else return;
+  }
+  if (v<0.4) v=0;                                    // da fermo il GPS "trema": sotto 1,5 km/h è zero
+  // salto fisicamente impossibile (> 8 m/s² ≈ 0,8 g): ignorato, a meno che si ripeta
+  if (S.lastFix && S.src==='gps'){
+    const dt=Math.max(0.2,(t-S.lastFix)/1000), dv=Math.abs(v-S.gpsV);
+    if (dv>3 && dv/dt>8 && ++S.rej<3) return;
+  }
+  S.rej=0;
+  S.gpsV = (S.lastFix && S.src==='gps') ? S.gpsV*0.3+v*0.7 : v;
+  S.v=S.gpsV; S.acc=acc; S.dop=dop; S.lastFix=t; S.lostSince=0;
+  if (dop && acc<=25){
+    fixes.push({t,v,acc});
+    while (fixes.length && t-fixes[0].t>10000) fixes.shift();
+    updateCal();
+  }
   note('');
 }
 function onPosErr(e){
@@ -262,7 +284,7 @@ function render(t){
   else {
     $('spd').textContent=fmtV(S.v);
     let e='± '+fmtV(S.sigma)+' '+ul;
-    if (S.src==='gps' && S.acc!=null) e+=' · precisione '+Math.round(S.acc)+' m';
+    if (S.src==='gps' && S.acc!=null) e+=' · ±'+Math.round(S.acc)+' m'+(S.dop?' · Doppler':' · da posizione');
     $('err').textContent=e;
   }
   $('vmax').textContent=S.max ? fmtV(S.max) : '–';
