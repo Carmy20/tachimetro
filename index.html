@@ -101,7 +101,7 @@ details li{margin:4px 0}
 
 <script>
 {
-const VERSION = 'v3 · 30/11/2026';
+const VERSION = 'v4 · 30/11/2026';
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'Tachimetro ' + VERSION;
 const UNITS = { kmh:[3.6,'km/h',1000,'km'], mph:[2.236936,'mph',1609.344,'mi'], kn:[1.943844,'nodi',1852,'nm'], ms:[1,'m/s',1000,'km'] };
@@ -338,7 +338,11 @@ $('reset').addEventListener('click', ()=>{
 });
 $('unit').addEventListener('change', e=>{ unit=e.target.value; try{localStorage.setItem('tach-unit',unit)}catch(_){}; render(performance.now()); });
 
-if ('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+if ('serviceWorker' in navigator && location.protocol==='https:'){
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+  let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(!reloaded && !S.running){ reloaded=true; location.reload(); } });
+}
 render(performance.now());
 }
 </script>
