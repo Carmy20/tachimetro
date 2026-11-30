@@ -40,6 +40,7 @@ button{flex:1;min-height:50px;border-radius:12px;border:0;font:600 17px system-u
 button.go{background:var(--gps);color:#04130d}
 button.stop{background:var(--hold);color:#1a0405}
 button:focus-visible,.unit:focus-visible,summary:focus-visible{outline:3px solid #6cb4ff;outline-offset:2px}
+.ver{text-align:center;font-size:13px;color:var(--mute);padding-bottom:8px}
 .msg{font-size:14px;color:var(--ins);min-height:1em}
 details{background:var(--panel);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--mute)}
 summary{color:var(--ink);font-weight:600;cursor:pointer}
@@ -95,11 +96,14 @@ details li{margin:4px 0}
       <li>Lo schermo resta acceso mentre l'app è aperta. Se la chiudi o blocchi il telefono, la misura si ferma.</li>
     </ul>
   </details>
+  <div class="ver" id="ver"></div>
 </main>
 
 <script>
 {
+const VERSION = 'v3 · 30/11/2026';
 const $ = id => document.getElementById(id);
+$('ver').textContent = 'Tachimetro ' + VERSION;
 const UNITS = { kmh:[3.6,'km/h',1000,'km'], mph:[2.236936,'mph',1609.344,'mi'], kn:[1.943844,'nodi',1852,'nm'], ms:[1,'m/s',1000,'km'] };
 const COL = { gps:'#38d39f', ins:'#ffb020', hold:'#ff5a5f', idle:'#8a97a8' };
 const LABEL = { gps:'GPS', ins:'Stima accelerometro', hold:'Ultimo valore noto', idle:'In attesa' };
