@@ -1,5 +1,5 @@
 // Service worker: prima prova la rete (versione aggiornata), senza internet usa la copia salvata
-const CACHE = 'tachimetro-v5';
+const CACHE = 'tachimetro-v6';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

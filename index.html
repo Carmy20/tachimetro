@@ -101,7 +101,7 @@ details li{margin:4px 0}
 
 <script>
 {
-const VERSION = 'v5 · 30/11/2026';
+const VERSION = 'v6 · 30/11/2026';
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'Tachimetro ' + VERSION;
 const UNITS = { kmh:[3.6,'km/h',1000,'km'], mph:[2.236936,'mph',1609.344,'mi'], kn:[1.943844,'nodi',1852,'nm'], ms:[1,'m/s',1000,'km'] };
@@ -203,13 +203,15 @@ function onPos(p){
   fixCount++;
   const here={lat:c.latitude, lon:c.longitude, t, acc};
   // posizioni da Wi-Fi/celle: utili per sapere dove sei, inutili per la velocità
-  if (acc>50){
-    note('Segnale debole (±'+Math.round(acc)+' m, da Wi-Fi o celle): avvicinati a una finestra o esci all\'aperto');
-    if (!S.lastFix) $('err').textContent='Aspetto il GPS vero (ora ±'+Math.round(acc)+' m)';
+  const hasDop = c.speed!=null && !isNaN(c.speed) && c.speed>=0;
+  if (!S.lastFix) $('err').textContent='Posizioni ricevute: '+fixCount+' · ±'+Math.round(acc)+' m · '+(hasDop?'velocità GPS presente':'senza velocità GPS');
+  // la velocità Doppler resta buona anche con posizione imprecisa (es. dentro una carrozza)
+  if (!(hasDop && acc<=300) && acc>50){
+    note('Segnale debole (±'+Math.round(acc)+' m, da Wi-Fi o celle): appoggia il telefono al finestrino');
     return;
   }
   let v=null, dop=false;
-  if (c.speed!=null && !isNaN(c.speed) && c.speed>=0){ v=c.speed; dop=true; }   // velocità Doppler del chip GPS
+  if (hasDop){ v=c.speed; dop=true; }   // velocità Doppler del chip GPS
   else {
     // ripiego: distanza su almeno 3 s, scartando lo spostamento dentro il margine d'errore
     track.push(here); while (track.length && t-track[0].t>8000) track.shift();
